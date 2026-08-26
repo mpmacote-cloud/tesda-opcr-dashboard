@@ -94,24 +94,73 @@ if (
 }
 
 let assignedOperatingUnit = operatingUnit;
+let assignedFocalship = focalship;
+
+// System Administrator always has full system scope
+if (role === "system_admin") {
+  assignedOperatingUnit = "ALL";
+  assignedFocalship = "ALL";
+}
 
 // Administrator cannot choose another operating unit
 if (req.user.role === "administrator") {
-    assignedOperatingUnit = req.user.operatingUnit;
+  assignedOperatingUnit = req.user.operatingUnit;
 }
+
+// Administrator can only assign a focalship
+// belonging to their assigned Operating Unit
+if (req.user.role === "administrator") {
+
+  if (!focalship) {
+    return res.status(400).json({
+      success: false,
+      message: "Focalship is required."
+    });
+  }
+
+  const [focalRows] = await db.query(
+    `
+    SELECT f.id
+    FROM focalships f
+    INNER JOIN operating_units o
+      ON f.operatingUnitId = o.id
+    WHERE
+      f.status = 'ACTIVE'
+      AND o.status = 'ACTIVE'
+      AND o.name = ?
+      AND (f.name = ? OR f.code = ?)
+    LIMIT 1
+    `,
+    [
+      assignedOperatingUnit,
+      focalship,
+      focalship
+    ]
+  );
+
+  if (focalRows.length === 0) {
+    return res.status(403).json({
+      success: false,
+      message:
+        "The selected focalship does not belong to your assigned Operating Unit."
+    });
+  }
+}
+
+
       const hashedPassword = await bcrypt.hash(password, 10);
 
       const [result] = await db.query(
         `INSERT INTO users
         (username, password, role, OperatingUnit, focalship)
         VALUES (?, ?, ?, ?, ?)`,
-        [
-          username,
-          hashedPassword,
-          role,
-          assignedOperatingUnit,
-          focalship || null
-        ]
+       [
+  username,
+  hashedPassword,
+  role,
+  assignedOperatingUnit,
+  assignedFocalship || null
+]
       );
 
       res.json({
@@ -137,65 +186,161 @@ if (req.user.role === "administrator") {
 router.put(
   "/:id",
   authenticateToken,
-  authorize("system_admin"),
+  authorize("system_admin", "administrator"),
   async (req, res) => {
-  try {
+    try {
 
-    const { username, password, role } = req.body;
+     let {
+  username,
+  password,
+  role,
+  operatingUnit,
+  focalship
+} = req.body;
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+      // Get the user being edited
+const [existingUsers] = await db.query(
+  "SELECT * FROM users WHERE id = ?",
+  [req.params.id]
+);
 
-    await db.query(
-      `UPDATE users
-       SET username=?, password=?, role=?
-       WHERE id=?`,
-      [
-        username,
-        hashedPassword,
-        role,
-        req.params.id
-      ]
-    );
+if (existingUsers.length === 0) {
+  return res.status(404).json({
+    success: false,
+    message: "User not found."
+  });
+}
 
-    res.json({
-      success: true
+const existingUser = existingUsers[0];
+
+// Administrator restrictions
+if (req.user.role === "administrator") {
+
+  // Administrator can only edit regular Users
+  if (existingUser.role !== "user") {
+    return res.status(403).json({
+      success: false,
+      message: "Administrators can only edit User accounts."
     });
-
-  } catch (err) {
-
-    console.error(err);
-
-    res.status(500).json(err);
-
   }
-});
 
+  // Administrator can only edit users
+  // within their own Operating Unit
+  if (existingUser.operatingUnit !== req.user.operatingUnit) {
+    return res.status(403).json({
+      success: false,
+      message: "You can only manage users in your assigned Operating Unit."
+    });
+  }
+
+  // Administrator cannot change the user's role
+  role = "user";
+
+  // Administrator cannot change Operating Unit
+  operatingUnit = req.user.operatingUnit;
+}
+
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      await db.query(
+        `UPDATE users
+         SET
+           username=?,
+           password=?,
+           role=?,
+           OperatingUnit=?,
+           focalship=?
+         WHERE id=?`,
+        [
+          username,
+          hashedPassword,
+          role,
+          operatingUnit,
+          focalship,
+          req.params.id
+        ]
+      );
+
+      res.json({
+        success: true
+      });
+
+    } catch (err) {
+
+      console.error(err);
+
+      res.status(500).json(err);
+
+    }
+  }
+);
 /* ================= DELETE USER ================= */
 
 router.delete(
   "/:id",
   authenticateToken,
-  authorize("system_admin"),
+  authorize("system_admin", "administrator"),
   async (req, res) => {
-  try {
+    try {
 
-    await db.query(
-      "DELETE FROM users WHERE id=?",
-      [req.params.id]
-    );
+      // Get the user being deleted
+      const [existingUsers] = await db.query(
+        "SELECT * FROM users WHERE id = ?",
+        [req.params.id]
+      );
 
-    res.json({
-      success: true
-    });
+      if (existingUsers.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "User not found."
+        });
+      }
 
-  } catch (err) {
+      const existingUser = existingUsers[0];
 
-    console.error(err);
+      // Administrator restrictions
+      if (req.user.role === "administrator") {
 
-    res.status(500).json(err);
+        // Administrator can only delete regular Users
+        if (existingUser.role !== "user") {
+          return res.status(403).json({
+            success: false,
+            message: "Administrators can only delete User accounts."
+          });
+        }
 
+        // Administrator can only delete users
+        // within their own Operating Unit
+        if (existingUser.operatingUnit !== req.user.operatingUnit) {
+          return res.status(403).json({
+            success: false,
+            message:
+              "You can only manage users in your assigned Operating Unit."
+          });
+        }
+      }
+
+      await db.query(
+        "DELETE FROM users WHERE id = ?",
+        [req.params.id]
+      );
+
+      res.json({
+        success: true
+      });
+
+    } catch (err) {
+
+      console.error(err);
+
+      res.status(500).json({
+        success: false,
+        message: "Unable to delete user."
+      });
+
+    }
   }
-});
+);
 
 /* ================= TOGGLE USER STATUS ================= */
 
@@ -207,8 +352,9 @@ router.put(
 
     try {
 
+      // Get the user whose status will be changed
       const [rows] = await db.query(
-        "SELECT status FROM users WHERE id=?",
+        "SELECT * FROM users WHERE id=?",
         [req.params.id]
       );
 
@@ -219,8 +365,33 @@ router.put(
         });
       }
 
+      const existingUser = rows[0];
+
+      // Administrator restrictions
+      if (req.user.role === "administrator") {
+
+        // Administrator can only activate/deactivate regular Users
+        if (existingUser.role !== "user") {
+          return res.status(403).json({
+            success: false,
+            message:
+              "Administrators can only activate or deactivate User accounts."
+          });
+        }
+
+        // Administrator can only manage users
+        // within their own Operating Unit
+        if (existingUser.operatingUnit !== req.user.operatingUnit) {
+          return res.status(403).json({
+            success: false,
+            message:
+              "You can only manage users in your assigned Operating Unit."
+          });
+        }
+      }
+
       const newStatus =
-        rows[0].status === "ACTIVE"
+        existingUser.status === "ACTIVE"
           ? "INACTIVE"
           : "ACTIVE";
 
@@ -245,52 +416,8 @@ router.put(
 
     }
 
-});
-/* ================= LOGIN ================= */
-
-
-
-/* router.post("/login", async (req, res) => {
-  try {
-    const { username, password } = req.body;
-
-    const [results] = await db.query(
-      "SELECT id, username, password, role FROM users WHERE username = ?",
-      [username]
-    );
-
-    if (results.length === 0) {
-      return res.json({
-        success: false,
-        message: "Invalid username or password."
-      });
-    }
-
-    const user = results[0];
-
-    const validPassword = await bcrypt.compare(password, user.password);
-
-    if (!validPassword) {
-      return res.json({
-        success: false,
-        message: "Invalid username or password."
-      });
-    }
-
-    res.json({
-      success: true,
-      username: user.username,
-      role: user.role
-    });
-
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({
-      success: false,
-      message: "Server error."
-    });
   }
-}); */
+);
 
 router.post("/login", async (req, res) => {
   try {

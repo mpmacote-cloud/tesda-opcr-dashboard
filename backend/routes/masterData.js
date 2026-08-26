@@ -258,6 +258,183 @@ for (const operatingUnitId of operatingUnitIds) {
 
 });
 
+// ======================================================
+// UPDATE FOCALSHIP
+// ======================================================
+
+router.put("/focalships/:id", async (req, res) => {
+
+    const connection = await db.getConnection();
+
+    try {
+
+        await connection.beginTransaction();
+
+        const { id } = req.params;
+
+        const {
+            shortName,
+            fullName,
+            operatingUnitIds,
+            status
+        } = req.body;
+
+        // =========================================
+        // VALIDATION
+        // =========================================
+
+        if (
+            !shortName ||
+            !fullName ||
+            !Array.isArray(operatingUnitIds) ||
+            operatingUnitIds.length === 0
+        ) {
+            await connection.rollback();
+
+            return res.status(400).json({
+                success: false,
+                message:
+                    "Short Name, Full Name and at least one Operating Unit are required."
+            });
+        }
+
+        // =========================================
+        // CHECK FOCALSHIP EXISTS
+        // =========================================
+
+        const [existingFocalship] = await connection.query(
+            `
+            SELECT id
+            FROM focalships
+            WHERE id = ?
+            `,
+            [id]
+        );
+
+        if (existingFocalship.length === 0) {
+
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: "Focalship not found."
+            });
+        }
+
+        // =========================================
+        // CHECK DUPLICATE SHORT/FULL NAME
+        // =========================================
+
+        const [duplicate] = await connection.query(
+            `
+            SELECT id
+            FROM focalships
+            WHERE
+                (shortName = ? OR fullName = ?)
+                AND id <> ?
+            `,
+            [
+                shortName.trim(),
+                fullName.trim(),
+                id
+            ]
+        );
+
+        if (duplicate.length > 0) {
+
+            await connection.rollback();
+
+            return res.json({
+                success: false,
+                message: "Another Focalship already uses this Short Name or Full Name."
+            });
+        }
+
+        // =========================================
+        // UPDATE FOCALSHIP
+        // =========================================
+
+        await connection.query(
+            `
+            UPDATE focalships
+            SET
+                shortName = ?,
+                fullName = ?,
+                status = ?
+            WHERE id = ?
+            `,
+            [
+                shortName.trim(),
+                fullName.trim(),
+                status || "ACTIVE",
+                id
+            ]
+        );
+
+        // =========================================
+        // REMOVE OLD OPERATING UNIT ASSIGNMENTS
+        // =========================================
+
+        await connection.query(
+            `
+            DELETE FROM focalship_operating_units
+            WHERE focalshipId = ?
+            `,
+            [id]
+        );
+
+        // =========================================
+        // INSERT NEW OPERATING UNIT ASSIGNMENTS
+        // =========================================
+
+        for (const operatingUnitId of operatingUnitIds) {
+
+            await connection.query(
+                `
+                INSERT INTO focalship_operating_units
+                (
+                    focalshipId,
+                    operatingUnitId
+                )
+                VALUES (?, ?)
+                `,
+                [
+                    id,
+                    operatingUnitId
+                ]
+            );
+
+        }
+
+        // =========================================
+        // COMMIT
+        // =========================================
+
+        await connection.commit();
+
+        res.json({
+            success: true,
+            message: "Focalship updated successfully."
+        });
+
+    } catch (err) {
+
+        await connection.rollback();
+
+        console.error(err);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to update focalship."
+        });
+
+    } finally {
+
+        connection.release();
+
+    }
+
+});
 
 router.post("/operating-units", async (req, res) => {
     try {
@@ -443,31 +620,46 @@ router.patch("/operating-units/:id/status", async (req, res) => {
     }
 });
 
-// ==========================
-// GET ALL FOCALSHIPS
-// ==========================
-router.get("/focalships", async (req, res) => {
+// ======================================================
+// UPDATE FOCALSHIP STATUS
+// ======================================================
+
+router.patch("/focalships/:id/status", async (req, res) => {
     try {
 
-        const [rows] = await db.query(`
-            SELECT
-                f.id,
-                f.code,
-                f.name,
-                o.id AS operatingUnitId,
-                o.name AS operatingUnit
-            FROM focalships f
-            INNER JOIN operating_units o
-                ON f.operatingUnitId = o.id
-            WHERE
-                f.status = 'ACTIVE'
-                AND o.status = 'ACTIVE'
-            ORDER BY
-                o.name,
-                f.name
-        `);
+        const { id } = req.params;
+        const { status } = req.body;
 
-        res.json(rows);
+        if (!["ACTIVE", "INACTIVE"].includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid Focalship status."
+            });
+        }
+
+        const [result] = await db.query(
+            `
+            UPDATE focalships
+            SET status = ?
+            WHERE id = ?
+            `,
+            [
+                status,
+                id
+            ]
+        );
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Focalship not found."
+            });
+        }
+
+        res.json({
+            success: true,
+            message: "Focalship status updated."
+        });
 
     } catch (err) {
 
@@ -475,7 +667,7 @@ router.get("/focalships", async (req, res) => {
 
         res.status(500).json({
             success: false,
-            message: "Unable to load focalships."
+            message: "Unable to update Focalship status."
         });
 
     }

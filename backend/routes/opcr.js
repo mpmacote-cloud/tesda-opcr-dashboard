@@ -82,8 +82,6 @@ router.get("/", authenticateToken, async (req, res) => {
 
 /* ================= CREATE ================= */
 
-/* ================= CREATE ================= */
-
 router.post("/", authenticateToken, async (req, res) => {
   try {
 
@@ -98,27 +96,62 @@ router.post("/", authenticateToken, async (req, res) => {
       focalPerson
     } = req.body;
 
-    // USER cannot create KPI
-    if (req.user.role === "user") {
+    // Only System Administrator and Administrator
+    // can create OPCR/PAP/KPI records
+    if (
+      req.user.role !== "system_admin" &&
+      req.user.role !== "administrator"
+    ) {
       return res.status(403).json({
         success: false,
-        message: "Users are not allowed to create KPI records."
+        message:
+          "You are not authorized to create OPCR/PAP/KPI records."
       });
     }
 
-    // ADMINISTRATOR can only create within their own Operating Unit
+    // ADMINISTRATOR restrictions
     if (req.user.role === "administrator") {
+
+      // Administrator cannot choose another Operating Unit
       operatingUnit = req.user.operatingUnit;
-    }
 
-    // SYSTEM ADMINISTRATOR can create anywhere
-    if (req.user.role !== "system_admin" &&
-        req.user.role !== "administrator") {
+      // Focal Person is required
+      if (!focalPerson) {
+        return res.status(400).json({
+          success: false,
+          message: "Focal Person is required."
+        });
+      }
 
-      return res.status(403).json({
-        success: false,
-        message: "Unauthorized."
-      });
+      // Verify that the selected Focal Person
+      // belongs to the Administrator's Operating Unit
+      const [focalRows] = await db.query(
+        `
+        SELECT f.id
+        FROM focalships f
+        INNER JOIN operating_units o
+          ON f.operatingUnitId = o.id
+        WHERE
+          f.status = 'ACTIVE'
+          AND o.status = 'ACTIVE'
+          AND o.name = ?
+          AND (f.name = ? OR f.code = ?)
+        LIMIT 1
+        `,
+        [
+          operatingUnit,
+          focalPerson,
+          focalPerson
+        ]
+      );
+
+      if (focalRows.length === 0) {
+        return res.status(403).json({
+          success: false,
+          message:
+            "The selected Focal Person does not belong to your assigned Operating Unit."
+        });
+      }
     }
 
     const [result] = await db.query(
@@ -170,39 +203,11 @@ router.put(
   authenticateToken,
   authorize("system_admin", "administrator"),
   async (req, res) => {
-  try {
+    try {
 
-    const id = req.params.id;
+      const id = req.params.id;
 
-  let {
-  year,
-  operatingUnit,
-  pap,
-  kpi,
-  target,
-  accomplishment,
-  timeline,
-  focalPerson
-} = req.body;
-
-// Administrators cannot change Operating Unit.
-if (req.user.role === "administrator") {
-  operatingUnit = req.user.operatingUnit;
-}
-
-    await db.query(
-      `UPDATE opcr_records
-      SET
-        year=?,
-        operatingUnit=?,
-        pap=?,
-        kpi=?,
-        target=?,
-        accomplishment=?,
-        timeline=?,
-        focalPerson=?
-      WHERE id=?`,
-      [
+      let {
         year,
         operatingUnit,
         pap,
@@ -210,43 +215,188 @@ if (req.user.role === "administrator") {
         target,
         accomplishment,
         timeline,
-        focalPerson,
-        id
-      ]
-    );
+        focalPerson
+      } = req.body;
 
-    res.json({
-      success: true
-    });
+      // Get the existing OPCR record
+      const [existingRecords] = await db.query(
+        "SELECT * FROM opcr_records WHERE id = ?",
+        [id]
+      );
 
-  } catch (err) {
-    console.error(err);
-    res.status(500).json(err);
+      if (existingRecords.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "OPCR record not found."
+        });
+      }
+
+      const existingRecord = existingRecords[0];
+
+      // Administrator restrictions
+      if (req.user.role === "administrator") {
+
+        // Administrator can only edit records
+        // belonging to their assigned Operating Unit
+        if (
+          existingRecord.operatingUnit !==
+          req.user.operatingUnit
+        ) {
+          return res.status(403).json({
+            success: false,
+            message:
+              "You can only edit OPCR records in your assigned Operating Unit."
+          });
+        }
+
+        // Administrator cannot move the record
+        // to another Operating Unit
+        operatingUnit = req.user.operatingUnit;
+
+        // Focal Person is required
+        if (!focalPerson) {
+          return res.status(400).json({
+            success: false,
+            message: "Focal Person is required."
+          });
+        }
+
+        // Verify that the Focal Person belongs
+        // to the Administrator's Operating Unit
+        const [focalRows] = await db.query(
+          `
+          SELECT f.id
+          FROM focalships f
+          INNER JOIN operating_units o
+            ON f.operatingUnitId = o.id
+          WHERE
+            f.status = 'ACTIVE'
+            AND o.status = 'ACTIVE'
+            AND o.name = ?
+            AND (f.name = ? OR f.code = ?)
+          LIMIT 1
+          `,
+          [
+            operatingUnit,
+            focalPerson,
+            focalPerson
+          ]
+        );
+
+        if (focalRows.length === 0) {
+          return res.status(403).json({
+            success: false,
+            message:
+              "The selected Focal Person does not belong to your assigned Operating Unit."
+          });
+        }
+      }
+
+      await db.query(
+        `UPDATE opcr_records
+        SET
+          year=?,
+          operatingUnit=?,
+          pap=?,
+          kpi=?,
+          target=?,
+          accomplishment=?,
+          timeline=?,
+          focalPerson=?
+        WHERE id=?`,
+        [
+          year,
+          operatingUnit,
+          pap,
+          kpi,
+          target,
+          accomplishment,
+          timeline,
+          focalPerson,
+          id
+        ]
+      );
+
+      res.json({
+        success: true
+      });
+
+    } catch (err) {
+
+      console.error(err);
+
+      res.status(500).json({
+        success: false,
+        message: "Unable to update OPCR record."
+      });
+
+    }
   }
-});
+);
 
 /* ================= DELETE ================= */
 
 router.delete(
   "/:id",
   authenticateToken,
-  authorize("system_admin"),
+  authorize("system_admin", "administrator"),
   async (req, res) => {
-  try {
+    try {
 
-    await db.query(
-      "DELETE FROM opcr_records WHERE id=?",
-      [req.params.id]
-    );
+      const id = req.params.id;
 
-    res.json({
-      success: true
-    });
+      // Get the OPCR record before deleting
+      const [existingRecords] = await db.query(
+        "SELECT * FROM opcr_records WHERE id = ?",
+        [id]
+      );
 
-  } catch (err) {
-    console.error(err);
-    res.status(500).json(err);
+      if (existingRecords.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "OPCR record not found."
+        });
+      }
+
+      const existingRecord = existingRecords[0];
+
+      // Administrator restrictions
+      if (req.user.role === "administrator") {
+
+        // Administrator can only delete records
+        // belonging to their assigned Operating Unit
+        if (
+          existingRecord.operatingUnit !==
+          req.user.operatingUnit
+        ) {
+          return res.status(403).json({
+            success: false,
+            message:
+              "You can only delete OPCR records in your assigned Operating Unit."
+          });
+        }
+      }
+
+      await db.query(
+        "DELETE FROM opcr_records WHERE id=?",
+        [id]
+      );
+
+      res.json({
+        success: true
+      });
+
+    } catch (err) {
+
+      console.error(err);
+
+      res.status(500).json({
+        success: false,
+        message: "Unable to delete OPCR record."
+      });
+
+    }
   }
-});
+);
 
 module.exports = router;

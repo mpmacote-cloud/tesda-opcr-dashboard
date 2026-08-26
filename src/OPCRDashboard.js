@@ -24,6 +24,11 @@ import { apiFetch } from "./api";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 
+import {
+    getAverageKPIPerformance,
+    getOverallAccomplishment
+} from "./utils/performanceUtils";
+
 
 function OPCRDashboard({
     role,
@@ -100,15 +105,6 @@ const [focalships, setFocalships] = useState([]);
 
 const [editOperatingUnit, setEditOperatingUnit] = useState(null);
 
-/*const [editFocalship, setEditFocalship] = useState(null);*/
-
-/*const [focalshipForm, setFocalshipForm] = useState({
-    shortName: "",
-    fullName: "",
-    operatingUnitIds: [],
-    status: "ACTIVE"
-});*/
-
 const [operatingUnitForm, setOperatingUnitForm] = useState({
     code: "",
     name: "",
@@ -118,8 +114,6 @@ const [operatingUnitForm, setOperatingUnitForm] = useState({
     /* ===========================
    MASTER DATA TABS
 =========================== */
-
-/*const [masterDataTab, setMasterDataTab] = useState("operatingUnits");*/
 
 const loadUsers = () => {
   apiFetch("/api/users")
@@ -180,10 +174,14 @@ useEffect(() => {
 
 }, []);
 
+
+
 const loadOperatingUnits = async () => {
   try {
     const res = await apiFetch("/api/master/operating-units");
     const data = await res.json();
+
+    console.log("OPERATING UNITS API RESPONSE:", data);
 
     setOperatingUnits(data);
 
@@ -321,6 +319,7 @@ const loadFocalships = async () => {
     const res = await apiFetch("/api/master/focalships");
     const data = await res.json();
 
+  
     setFocalships(data);
 
   } catch (err) {
@@ -353,14 +352,24 @@ const handleSubmit = async (e) => {
     year: Number(formData.year)
   };
 
+  // For Administrator, always use their assigned Operating Unit
+  if (role === "administrator") {
+    payload.operatingUnit = operatingUnit;
+  }
+
   try {
+    let response;
+
     if (editId) {
-      await apiFetch(`/api/opcr/${editId}`, {
-  method: "PUT",
-  body: JSON.stringify(payload)
-});
+      response = await apiFetch(`/api/opcr/${editId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
     } else {
-      await apiFetch("/api/opcr", {
+      response = await apiFetch("/api/opcr", {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
@@ -369,14 +378,25 @@ const handleSubmit = async (e) => {
       });
     }
 
+    const result = await response.json();
+
+    // Show the actual backend error
+    if (!response.ok || result.success === false) {
+      throw new Error(
+        result.message || "Unable to save KPI."
+      );
+    }
+
     // Reload data from MySQL
     const res = await apiFetch("/api/opcr");
     const data = await res.json();
+
     setOpcrData(data);
 
     setFormData({
       year: new Date().getFullYear(),
-      operatingUnit: "",
+      operatingUnit:
+        role === "administrator" ? operatingUnit : "",
       pap: "",
       kpi: "",
       target: 0,
@@ -389,10 +409,9 @@ const handleSubmit = async (e) => {
 
   } catch (err) {
     console.error(err);
-    alert("Unable to save KPI.");
+    alert(err.message || "Unable to save KPI.");
   }
 };
-
 const handleEdit = id => {
   const item = opcrData.find(d => d.id === id);
   setFormData(item);
@@ -433,112 +452,182 @@ const handleDelete = async (id) => {
 );
   /* ===================== CHART DATA ===================== */
 
-  // KPI Chart
-  const kpiChartData = filteredData.map(d => ({
-    name: d.kpi,
-    Target: d.target,
-    Accomplishment: d.accomplishment
-  }));
+  // KPI Target vs Accomplishment
+// Based on filtered records.
+// Actual accomplishment is NOT capped for display.
 
-  // Yearly Performance Rating (%) — AVERAGE of ratings
+const kpiChartData = Object.values(
+  filteredData.reduce((acc, record) => {
+
+    const kpi = record.kpi;
+
+    if (!kpi) return acc;
+
+    if (!acc[kpi]) {
+      acc[kpi] = {
+        name: kpi,
+        Target: 0,
+        Accomplishment: 0
+      };
+    }
+
+    acc[kpi].Target += Number(record.target || 0);
+
+    acc[kpi].Accomplishment += Number(
+      record.accomplishment || 0
+    );
+
+    return acc;
+
+  }, {})
+);
+
+// Yearly Performance Rating (%)
+// Based on ALL records and NOT affected by dashboard filters.
+
 const yearlyPerformanceData = Object.values(
-  opcrData.reduce((acc, d) => {
-    const year = d.year;
+  opcrData.reduce((acc, record) => {
 
-    if (!year) return acc; // safety guard
+    const year = record.year;
+
+    if (!year) return acc;
 
     if (!acc[year]) {
-      acc[year] = {
-        year,
-        totalRating: 0,
-        count: 0
-      };
+      acc[year] = [];
     }
 
-  const rating = d.target
-  ? Math.min(d.accomplishment / d.target, 1)
-  : 0;
-    acc[year].totalRating += rating;
-    acc[year].count += 1;
+    acc[year].push(record);
 
     return acc;
+
   }, {})
-).map(y => ({
-  year: y.year,
-  rating: Number(((y.totalRating / y.count) * 100).toFixed(1))
-}));
+).map((records) => {
+
+  const year = records[0].year;
+
+  const yearlyRating =
+    getOverallAccomplishment(records);
+
+  return {
+    year,
+    rating: Number(
+      (yearlyRating * 100).toFixed(1)
+    )
+  };
+
+});
 
   // PAP Performance Rating (%)
-  const papPerformanceData = Object.values(
-    filteredData.reduce((acc, d) => {
-      if (!acc[d.pap]) acc[d.pap] = { pap: d.pap, target: 0, acc: 0 };
-      acc[d.pap].target += d.target;
-      acc[d.pap].acc += d.accomplishment;
-      return acc;
-    }, {})
-  ).map(p => ({
-    pap: p.pap,
-    rating: p.target
-  ? Number((Math.min(p.acc / p.target, 1) * 100).toFixed(1))
-  : 0
-  }));
+// Based on filtered records.
+// Each KPI accomplishment is capped at its own target.
+// KPIs with target <= 0 are excluded from performance calculation.
+
+const papPerformanceData = Object.values(
+  filteredData.reduce((acc, record) => {
+
+    const pap = record.pap;
+
+    if (!pap) return acc;
+
+    if (!acc[pap]) {
+      acc[pap] = [];
+    }
+
+    acc[pap].push(record);
+
+    return acc;
+
+  }, {})
+).map((records) => {
+
+  const pap = records[0].pap;
+
+  const performance =
+    getOverallAccomplishment(records);
+
+  return {
+    pap,
+    rating: Number(
+      (performance * 100).toFixed(1)
+    )
+  };
+
+}).sort((a, b) => b.rating - a.rating);
 
   // Focal Person Performance Rating (%)
-  const focalPerformanceData = Object.values(
-  filteredData.reduce((acc, d) => {
-    if (!acc[d.focalPerson]) {
-      acc[d.focalPerson] = {
-        name: d.focalPerson,
-        totalRating: 0,
-        count: 0
-      };
+// Based on filtered records.
+// Each KPI accomplishment is capped at its target.
+
+const focalPerformanceData = Object.values(
+  filteredData.reduce((acc, record) => {
+
+    const focalPerson = record.focalPerson;
+
+    if (!focalPerson) return acc;
+
+    if (!acc[focalPerson]) {
+      acc[focalPerson] = [];
     }
 
-  const rating = d.target
-  ? Math.min(d.accomplishment / d.target, 1)
-  : 0;
-
-    acc[d.focalPerson].totalRating += rating;
-    acc[d.focalPerson].count += 1;
+    acc[focalPerson].push(record);
 
     return acc;
-  }, {})
-).map(f => ({
-  name: f.name,
-  rating: Number(((f.totalRating / f.count) * 100).toFixed(1))
-}));
 
-// Operating Unit Performance
+  }, {})
+).map((records) => {
+
+  const focalPerson = records[0].focalPerson;
+
+  const performance =
+    getOverallAccomplishment(records);
+
+  return {
+    name: focalPerson,
+    rating: Number(
+      (performance * 100).toFixed(1)
+    )
+  };
+
+}).sort((a, b) => b.rating - a.rating);
+
+// Operating Unit Performance (%)
+// Based on filtered records.
+// Each KPI accomplishment is capped at its target.
+
 const operatingUnitPerformanceData = Object.values(
-  filteredData.reduce((acc, d) => {
-    if (!acc[d.operatingUnit]) {
-      acc[d.operatingUnit] = {
-        unit: d.operatingUnit,
-        totalRating: 0,
-        count: 0
-      };
+  filteredData.reduce((acc, record) => {
+
+    const unit = record.operatingUnit;
+
+    if (!unit) return acc;
+
+    if (!acc[unit]) {
+      acc[unit] = [];
     }
 
-    const rating = d.target
-      ? Math.min(d.accomplishment / d.target, 1)
-      : 0;
-
-    acc[d.operatingUnit].totalRating += rating;
-    acc[d.operatingUnit].count += 1;
+    acc[unit].push(record);
 
     return acc;
+
   }, {})
-).map(u => ({
-  unit: u.unit,
-  rating: Number(((u.totalRating / u.count) * 100).toFixed(1))
-}))
-.sort((a, b) => b.rating - a.rating);
+).map((records) => {
+
+  const unit = records[0].operatingUnit;
+
+  const performance =
+    getOverallAccomplishment(records);
+
+  return {
+    unit,
+    rating: Number(
+      (performance * 100).toFixed(1)
+    )
+  };
+
+}).sort((a, b) => b.rating - a.rating);
 // Yearly Overall Accomplishment (%)
-const totalRating = filteredData.length
-  ? filteredData.reduce((sum, d) => sum + (d.target
-  ? Math.min(d.accomplishment / d.target, 1)
-  : 0), 0) / filteredData.length
-  : 0;
+const totalRating =
+    getOverallAccomplishment(filteredData);
 
 const yearlyOverallData = [
   { name: "Accomplished", value: Number((totalRating * 100).toFixed(1)) },
@@ -628,21 +717,11 @@ const delayedKPIs = filteredData.filter(d => {
   return accomplishment <= 0;
 }).length;
 
-// Overall Performance Rating
-const overallRating = filteredData.length
-  ? (
-      filteredData.reduce((sum, d) => {
-        const target = Number(d.target || 0);
-        const accomplishment = Number(d.accomplishment || 0);
-
-        return sum + (
-          target > 0
-            ? Math.min(accomplishment / target, 1)
-            : 0
-        );
-      }, 0) / filteredData.length
-    ) * 100
-  : 0;
+const overallRating = Number(
+  (
+    getAverageKPIPerformance(filteredData) * 100
+  ).toFixed(1)
+);
 
 return (
 
@@ -1068,12 +1147,12 @@ setFilterTimeline(""); }}>
                     </td>
                     <td>{d.timeline}</td>
                     <td>{d.focalPerson}</td>
-                    {role === "system_admin" && (
-                      <td>
-                        <button onClick={() => handleEdit(d.id)}>Edit</button>
-                        <button onClick={() => handleDelete(d.id)}>Delete</button>
-                      </td>
-                    )}
+                    {(role === "system_admin" || role === "administrator") && (
+  <td>
+    <button onClick={() => handleEdit(d.id)}>Edit</button>
+    <button onClick={() => handleDelete(d.id)}>Delete</button>
+  </td>
+)}
                   </tr>
                 ))}
               </tbody>
@@ -1081,7 +1160,7 @@ setFilterTimeline(""); }}>
           </div>
 
           {/* KPI FORM */}
-          {role === "system_admin" && (
+          {(role === "system_admin" || role === "administrator") && (
             <div style={box}>
               <h3>{editId ? "Edit KPI" : "Add KPI"}</h3>
               <form onSubmit={handleSubmit} style={form}>
@@ -1108,33 +1187,45 @@ setFilterTimeline(""); }}>
 
     
 {k === "operatingUnit" ? (
-  <select
-    name="operatingUnit"
-    value={formData.operatingUnit}
-    onChange={handleChange}
-    style={{
-      padding: "8px 10px",
-      borderRadius: 6,
-      border: "1px solid #ccc",
-      fontSize: 14
-    }}
-  >
-
-<option value="">Select Operating Unit</option>
-
-{operatingUnits
-  .filter(unit => unit.status === "ACTIVE")
-  .map(unit => (
-    <option
-      key={unit.id}
-      value={unit.name}
+  role === "administrator" ? (
+    <input
+      name="operatingUnit"
+      value={formData.operatingUnit || operatingUnit}
+      readOnly
+      style={{
+        padding: "8px 10px",
+        borderRadius: 6,
+        border: "1px solid #ccc",
+        fontSize: 14,
+        backgroundColor: "#f5f5f5"
+      }}
+    />
+  ) : (
+    <select
+      name="operatingUnit"
+      value={formData.operatingUnit}
+      onChange={handleChange}
+      style={{
+        padding: "8px 10px",
+        borderRadius: 6,
+        border: "1px solid #ccc",
+        fontSize: 14
+      }}
     >
-      {unit.name}
-    </option>
-))}
-     
- 
-  </select>
+      <option value="">Select Operating Unit</option>
+
+      {operatingUnits
+        .filter(unit => unit.status === "ACTIVE")
+        .map(unit => (
+          <option
+            key={unit.id}
+            value={unit.name}
+          >
+            {unit.name}
+          </option>
+        ))}
+    </select>
+  )
 ) : (
   <input
     name={k}
@@ -1260,17 +1351,48 @@ await apiFetch("/api/users", {
       ? editUserData.role
       : newUser.role
   }
-  onChange={e =>
-    editUserIndex !== null
-      ? setEditUserData({
-          ...editUserData,
-          role: e.target.value
-        })
-      : setNewUser({
-          ...newUser,
-          role: e.target.value
-        })
+ onChange={e => {
+
+  const selectedRole = e.target.value;
+
+  if (editUserIndex !== null) {
+
+    setEditUserData({
+      ...editUserData,
+      role: selectedRole,
+
+      operatingUnit:
+        selectedRole === "system_admin"
+          ? "ALL"
+          : editUserData.operatingUnit,
+
+      focalship:
+        selectedRole === "system_admin" ||
+        selectedRole === "administrator"
+          ? "ALL"
+          : ""
+    });
+
+  } else {
+
+    setNewUser({
+      ...newUser,
+      role: selectedRole,
+
+      operatingUnit:
+        selectedRole === "system_admin"
+          ? "ALL"
+          : newUser.operatingUnit,
+
+      focalship:
+        selectedRole === "system_admin" ||
+        selectedRole === "administrator"
+          ? "ALL"
+          : ""
+    });
+
   }
+}}
 >
 
 {role === "system_admin" ? (
@@ -1287,88 +1409,152 @@ await apiFetch("/api/users", {
 
 </select>
 
-{role === "system_admin" ? (
+{(
+    editUserIndex !== null
+        ? editUserData.role
+        : newUser.role
+) === "system_admin" ? (
 
-<select
-    value={editUserIndex !== null ? editUserData.operatingUnit : newUser.operatingUnit}
-    onChange={e =>
-        editUserIndex !== null
-            ? setEditUserData({
-                  ...editUserData,
-                  operatingUnit: e.target.value
-              })
-              
-            : setNewUser({
-                  ...newUser,
-                  operatingUnit: e.target.value
-              })
-    }
->
+    <input
+        value="ALL"
+        readOnly
+        style={{
+            background: "#f5f5f5",
+            fontWeight: "bold"
+        }}
+    />
 
-<option value="">Select Operating Unit</option>
+) : role === "system_admin" ? (
 
-{operatingUnits
-  .filter(unit => unit.status === "ACTIVE")
-  .map(unit => (
-    <option
-      key={unit.id}
-      value={unit.name}
+    <select
+        value={
+            editUserIndex !== null
+                ? editUserData.operatingUnit
+                : newUser.operatingUnit
+        }
+        onChange={e =>
+            editUserIndex !== null
+                ? setEditUserData({
+                    ...editUserData,
+                    operatingUnit: e.target.value
+                })
+                : setNewUser({
+                    ...newUser,
+                    operatingUnit: e.target.value
+                })
+        }
     >
-      {unit.name}
-    </option>
-))}
-</select>
+
+        <option value="">
+            Select Operating Unit
+        </option>
+
+        {operatingUnits
+            .filter(unit => unit.status === "ACTIVE")
+            .map(unit => (
+                <option
+                    key={unit.id}
+                    value={unit.name}
+                >
+                    {unit.name}
+                </option>
+            ))
+        }
+
+    </select>
 
 ) : (
 
-<input
-    value={operatingUnit}
-    readOnly
-/>
+    <input
+        value={operatingUnit}
+        readOnly
+    />
 
 )}
 
-<select
-  value={
-    editUserIndex !== null
-      ? editUserData.focalship
-      : newUser.focalship
-  }
-  onChange={e =>
-    editUserIndex !== null
-      ? setEditUserData({
-          ...editUserData,
-          focalship: e.target.value
-        })
-      : setNewUser({
-          ...newUser,
-          focalship: e.target.value
-        })
-  }
->
-<option value="">Select Focalship</option>
+{(
+  editUserIndex !== null
+    ? editUserData.role
+    : newUser.role
+) === "system_admin" ||
+(
+  editUserIndex !== null
+    ? editUserData.role
+    : newUser.role
+) === "administrator" ? (
 
-{focalships
-    .filter(focal =>
-        focal.operatingUnit === (
-            editUserIndex !== null
-                ? editUserData.operatingUnit
-                : (
-                    role === "system_admin"
-                        ? newUser.operatingUnit
-                        : operatingUnit
-                )
-        )
-    )
-    .map(focal => (
-        <option
-            key={focal.id}
-            value={focal.name}
-        >
-            {focal.name}
-        </option>
-))}
-</select>
+  <input
+    value="ALL"
+    readOnly
+    style={{
+      background: "#f5f5f5",
+      fontWeight: "bold"
+    }}
+  />
+
+) : (
+
+  <select
+    value={
+      editUserIndex !== null
+        ? editUserData.focalship
+        : newUser.focalship
+    }
+    onChange={e =>
+      editUserIndex !== null
+        ? setEditUserData({
+            ...editUserData,
+            focalship: e.target.value
+          })
+        : setNewUser({
+            ...newUser,
+            focalship: e.target.value
+          })
+    }
+  >
+
+    <option value="">
+      Select Focalship
+    </option>
+
+    {focalships
+  .filter(focal => {
+
+    
+ const selectedOperatingUnit =
+      editUserIndex !== null
+        ? editUserData.operatingUnit
+        : (
+            role === "administrator"
+              ? operatingUnit
+              : newUser.operatingUnit
+          );
+    const selectedUnit = operatingUnits.find(
+      unit => unit.name === selectedOperatingUnit
+    );
+
+    if (!selectedUnit) {
+      return false;
+    }
+
+    return focal.operatingUnitIds?.includes(
+      selectedUnit.id
+    );
+
+  })
+     .map(focal => (
+  <option
+    key={focal.id}
+    value={focal.shortName}
+  >
+    {focal.shortName}
+  </option>
+))
+    }
+
+  </select>
+
+)}
 
 <button style={btn}>
   {editUserIndex !== null ? "Update" : "Add"} User
@@ -1644,37 +1830,44 @@ if (!window.confirm(`Are you sure you want to ${action} this user?`)) {
             <td style={{ padding: "10px" }}>{unit.code}</td>
             <td style={{ padding: "10px" }}>{unit.name}</td>
             <td style={{ padding: "10px" }}>{unit.status}</td>
-            <td style={{ padding: "10px", display: "flex", gap: "8px" }}>
+          <td style={{ padding: "10px" }}>
 
+  <div
+    style={{
+      display: "flex",
+      gap: "8px",
+      alignItems: "center"
+    }}
+  >
     <button
-        style={buttonStyles.edit}
-        onClick={() => {
+      style={buttonStyles.edit}
+      onClick={() => {
+        setEditOperatingUnit(unit.id);
 
-            setEditOperatingUnit(unit.id);
-
-            setOperatingUnitForm({
-                code: unit.code,
-                name: unit.name,
-                status: unit.status
-            });
-
-        }}
+        setOperatingUnitForm({
+          code: unit.code,
+          name: unit.name,
+          status: unit.status
+        });
+      }}
     >
-        Edit
+      Edit
     </button>
 
-  <button
-    style={
+    <button
+      style={
         unit.status === "ACTIVE"
-            ? buttonStyles.deactivate
-            : buttonStyles.activate
-    }
-    onClick={() => toggleOperatingUnitStatus(unit)}
->
-    {unit.status === "ACTIVE"
+          ? buttonStyles.deactivate
+          : buttonStyles.activate
+      }
+      onClick={() => toggleOperatingUnitStatus(unit)}
+    >
+      {unit.status === "ACTIVE"
         ? "Deactivate"
         : "Activate"}
-</button>
+    </button>
+
+  </div>
 
 </td>
         </tr>
@@ -2002,6 +2195,7 @@ const container = {
 const box = { background: "#fff", padding: 20, marginTop: 20, borderRadius: 10 };
 const form = { display: "flex", gap: 10, flexWrap: "wrap" };
 const btn = { padding: "8px 16px", background: "#1976d2", color: "#fff", border: "none", borderRadius: 5 };
+
 const filterRow = {
   display: "grid",
   gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",

@@ -102,6 +102,67 @@ const saveOperatingUnit = async () => {
 
 };
 
+
+const toggleOperatingUnitStatus = async (unit) => {
+
+    try {
+
+        const newStatus =
+            unit.status === "ACTIVE"
+                ? "INACTIVE"
+                : "ACTIVE";
+
+        const action =
+            newStatus === "ACTIVE"
+                ? "activate"
+                : "deactivate";
+
+        if (
+            !window.confirm(
+                `Are you sure you want to ${action} this Operating Unit?`
+            )
+        ) {
+            return;
+        }
+
+        const res = await apiFetch(
+            `/api/master/operating-units/${unit.id}/status`,
+            {
+                method: "PATCH",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    status: newStatus
+                })
+            }
+        );
+
+        const data = await res.json();
+
+        if (!data.success) {
+
+            alert(
+                data.message ||
+                "Unable to update Operating Unit status."
+            );
+
+            return;
+        }
+
+        await loadOperatingUnits();
+
+    } catch (err) {
+
+        console.error(err);
+
+        alert("Unable to update Operating Unit status.");
+
+    }
+
+};
 useEffect(() => {
 
     loadOperatingUnits();
@@ -438,31 +499,56 @@ useEffect(() => {
                     {unit.status}
                 </td>
 
-               <td
+  <td
     style={{
         padding: 10,
         textAlign: "left"
     }}
 >
 
-                   <button
-    style={buttonStyles.edit}
-    onClick={() => {
+    <div
+        style={{
+            display: "flex",
+            gap: 8,
+            alignItems: "center"
+        }}
+    >
 
-        setEditOperatingUnit(unit.id);
+        <button
+            style={buttonStyles.edit}
+            onClick={() => {
 
-        setOperatingUnitForm({
-            code: unit.code,
-            name: unit.name,
-            status: unit.status
-        });
+                setEditOperatingUnit(unit.id);
 
-    }}
->
-    Edit
-</button>
+                setOperatingUnitForm({
+                    code: unit.code,
+                    name: unit.name,
+                    status: unit.status
+                });
 
-                </td>
+            }}
+        >
+            Edit
+        </button>
+
+        <button
+            style={
+                unit.status === "ACTIVE"
+                    ? buttonStyles.deactivate
+                    : buttonStyles.activate
+            }
+            onClick={() =>
+                toggleOperatingUnitStatus(unit)
+            }
+        >
+            {unit.status === "ACTIVE"
+                ? "Deactivate"
+                : "Activate"}
+        </button>
+
+    </div>
+
+</td>
 
             </tr>
 

@@ -1,9 +1,10 @@
 import OperatingUnitManager from "./OperatingUnitManager";
 import React, { useState } from "react";
+import FocalshipManager from "./FocalshipManager";
 
 function MasterData() {
 
-    const [activeModule, setActiveModule] = useState("operatingUnits");
+const [activeModule, setActiveModule] = useState("operatingUnits");
 
     const tabStyle = (active) => ({
         padding: "10px 18px",
@@ -81,19 +82,9 @@ function MasterData() {
 
 )}
 
-            {activeModule === "focalships" && (
-
-                <div>
-
-                    <h3>Focalship Management</h3>
-
-                    <p>
-                        Focalship module will be built here.
-                    </p>
-
-                </div>
-
-            )}
+          {activeModule === "focalships" && (
+  <FocalshipManager />
+)}
 
         </div>
 
