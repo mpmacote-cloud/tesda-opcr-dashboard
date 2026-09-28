@@ -329,7 +329,129 @@ const loadFocalships = async () => {
 
   useEffect(() => localStorage.setItem("opcrData", JSON.stringify(opcrData)), [opcrData]);
  
+  useEffect(() => {
 
+  if (!filterFocal) {
+    return;
+  }
+
+  const selectedOperatingUnit = operatingUnits.find(
+    unit => unit.name === filterOperatingUnit
+  );
+
+  // If "All Operating Units" is selected,
+  // keep the current Focal Person selection.
+  if (!selectedOperatingUnit) {
+    return;
+  }
+
+  const selectedFocalship = focalships.find(
+    focalship => focalship.shortName === filterFocal
+  );
+
+  if (!selectedFocalship) {
+    setFilterFocal("");
+    return;
+  }
+
+  const stillValid =
+    selectedFocalship.operatingUnitIds.includes(
+      selectedOperatingUnit.id
+    );
+
+  if (!stillValid) {
+    setFilterFocal("");
+  }
+
+}, [
+  filterOperatingUnit,
+  filterFocal,
+  operatingUnits,
+  focalships
+]);
+
+
+useEffect(() => {
+
+  if (!filterKpi) {
+    return;
+  }
+
+  const validKpis = new Set(
+    opcrData
+      .filter(d => {
+        if (!filterOperatingUnit) {
+          return true;
+        }
+
+        return d.operatingUnit === filterOperatingUnit;
+      })
+      .filter(d => {
+        if (!filterFocal) {
+          return true;
+        }
+
+        return d.focalPerson === filterFocal;
+      })
+      .filter(d => {
+        if (!filterPap) {
+          return true;
+        }
+
+        return d.pap === filterPap;
+      })
+      .map(d => d.kpi)
+      .filter(Boolean)
+  );
+
+  if (!validKpis.has(filterKpi)) {
+    setFilterKpi("");
+  }
+
+}, [
+  filterOperatingUnit,
+  filterFocal,
+  filterPap,
+  filterKpi,
+  opcrData
+]);
+
+useEffect(() => {
+
+  if (!filterPap) {
+    return;
+  }
+
+  const validPaps = new Set(
+    opcrData
+      .filter(d => {
+        if (!filterOperatingUnit) {
+          return true;
+        }
+
+        return d.operatingUnit === filterOperatingUnit;
+      })
+      .filter(d => {
+        if (!filterFocal) {
+          return true;
+        }
+
+        return d.focalPerson === filterFocal;
+      })
+      .map(d => d.pap)
+      .filter(Boolean)
+  );
+
+  if (!validPaps.has(filterPap)) {
+    setFilterPap("");
+  }
+
+}, [
+  filterOperatingUnit,
+  filterFocal,
+  filterPap,
+  opcrData
+]);
   /* ===================== HANDLERS ===================== */
 
 const handleChange = e => {
@@ -846,37 +968,115 @@ return (
 >
   <option value="">All PAPs</option>
 
-  {[...new Set(opcrData.map(d => d.pap))].map(p => (
-    <option
-      key={p}
-      value={p}
-      title={p}
-    >
-      {p}
-    </option>
-  ))}
+  {[...new Set(
+    opcrData
+      .filter(d => {
+        if (!filterFocal) {
+          return true;
+        }
+
+        return d.focalPerson === filterFocal;
+      })
+      .filter(d => {
+        if (!filterOperatingUnit) {
+          return true;
+        }
+
+        return d.operatingUnit === filterOperatingUnit;
+      })
+      .map(d => d.pap)
+  )]
+    .filter(Boolean)
+    .map(p => (
+      <option
+        key={p}
+        value={p}
+        title={p}
+      >
+        {p}
+      </option>
+    ))}
 </select>
 
-          <select
+  <select
   value={filterKpi}
   onChange={e => setFilterKpi(e.target.value)}
   style={filterStyle}
-
 >
   <option value="">All KPIs</option>
-  {[...new Set(opcrData.map(d => d.kpi))].map(k => (
-    <option key={k} value={k} title={k}>
-      {k}
-    </option>
-  ))}
+
+  {[...new Set(
+    opcrData
+      .filter(d => {
+        if (!filterOperatingUnit) {
+          return true;
+        }
+
+        return d.operatingUnit === filterOperatingUnit;
+      })
+      .filter(d => {
+        if (!filterFocal) {
+          return true;
+        }
+
+        return d.focalPerson === filterFocal;
+      })
+      .filter(d => {
+        if (!filterPap) {
+          return true;
+        }
+
+        return d.pap === filterPap;
+      })
+      .map(d => d.kpi)
+  )]
+    .filter(Boolean)
+    .map(k => (
+      <option
+        key={k}
+        value={k}
+        title={k}
+      >
+        {k}
+      </option>
+    ))}
 </select>
 
-            <select value={filterFocal} onChange={e => setFilterFocal(e.target.value)}
-              style={filterStyle}
-              >
-              <option value="">All Focal Person</option>
-              {[...new Set(opcrData.map(d => d.focalPerson))].map(f => <option key={f}>{f}</option>)}
-            </select>
+  <select
+  value={filterFocal}
+  onChange={e => setFilterFocal(e.target.value)}
+  style={filterStyle}
+>
+  <option value="">All Focal Person</option>
+
+  {focalships
+    .filter(focalship => focalship.status === "ACTIVE")
+    .filter(focalship => {
+      if (!filterOperatingUnit) {
+        return true;
+      }
+
+      const selectedOperatingUnit = operatingUnits.find(
+        unit => unit.name === filterOperatingUnit
+      );
+
+      if (!selectedOperatingUnit) {
+        return false;
+      }
+
+      return focalship.operatingUnitIds.includes(
+        selectedOperatingUnit.id
+      );
+    })
+    .map(focalship => (
+      <option
+        key={focalship.id}
+        value={focalship.shortName}
+      >
+        {focalship.shortName}
+      </option>
+    ))}
+</select>
 
 <select
   value={filterTimeline}

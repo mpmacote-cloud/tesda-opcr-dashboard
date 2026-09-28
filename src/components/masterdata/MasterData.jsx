@@ -1,6 +1,8 @@
 import OperatingUnitManager from "./OperatingUnitManager";
 import React, { useState } from "react";
 import FocalshipManager from "./FocalshipManager";
+import PAPManager from "./PAPManager";
+import KPIManager from "./KPIManager";
 
 function MasterData() {
 
@@ -52,18 +54,18 @@ const [activeModule, setActiveModule] = useState("operatingUnits");
                     Focalships
                 </button>
 
-                <button
-                    style={tabStyle(false)}
-                    disabled
+               <button
+                style={tabStyle(activeModule === "paps")}
+                onClick={() => setActiveModule("paps")}
                 >
-                    PAP
+                 PAP
                 </button>
 
                 <button
-                    style={tabStyle(false)}
-                    disabled
+                 style={tabStyle(activeModule === "kpis")}
+                 onClick={() => setActiveModule("kpis")}
                 >
-                    KPI
+                 KPI
                 </button>
 
                 <button
@@ -82,10 +84,17 @@ const [activeModule, setActiveModule] = useState("operatingUnits");
 
 )}
 
-          {activeModule === "focalships" && (
+{activeModule === "focalships" && (
   <FocalshipManager />
 )}
 
+{activeModule === "paps" && (
+    <PAPManager />
+)}
+
+{activeModule === "kpis" && (
+    <KPIManager />
+)}
         </div>
 
     );

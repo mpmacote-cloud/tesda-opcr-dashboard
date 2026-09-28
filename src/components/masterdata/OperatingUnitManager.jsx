@@ -531,21 +531,6 @@ useEffect(() => {
             Edit
         </button>
 
-        <button
-            style={
-                unit.status === "ACTIVE"
-                    ? buttonStyles.deactivate
-                    : buttonStyles.activate
-            }
-            onClick={() =>
-                toggleOperatingUnitStatus(unit)
-            }
-        >
-            {unit.status === "ACTIVE"
-                ? "Deactivate"
-                : "Activate"}
-        </button>
-
     </div>
 
 </td>
