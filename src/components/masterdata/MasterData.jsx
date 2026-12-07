@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import FocalshipManager from "./FocalshipManager";
 import PAPManager from "./PAPManager";
 import KPIManager from "./KPIManager";
+import TimelineManager from "./TimelineManager";
 
 function MasterData() {
 
@@ -68,12 +69,14 @@ const [activeModule, setActiveModule] = useState("operatingUnits");
                  KPI
                 </button>
 
-                <button
-                    style={tabStyle(false)}
-                    disabled
-                >
-                    Timeline
-                </button>
+                
+<button
+    style={tabStyle(activeModule === "timelines")}
+    onClick={() => setActiveModule("timelines")}
+>
+    Timeline
+</button>
+
 
             </div>
 
@@ -86,6 +89,10 @@ const [activeModule, setActiveModule] = useState("operatingUnits");
 
 {activeModule === "focalships" && (
   <FocalshipManager />
+)}
+
+{activeModule === "timelines" && (
+    <TimelineManager />
 )}
 
 {activeModule === "paps" && (

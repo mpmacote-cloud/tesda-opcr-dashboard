@@ -49,6 +49,9 @@ console.log("Logged in Operating Unit:", operatingUnit);
 =========================== */
 
  const [opcrData, setOpcrData] = useState([]);
+ const [timelines, setTimelines] = useState([]);
+const [paps, setPaps] = useState([]);
+const [kpis, setKpis] = useState([]);
 
  const [formData, setFormData] = useState({
   year: new Date().getFullYear(),
@@ -162,6 +165,15 @@ useEffect(() => {
             // Load Focalships
             await loadFocalships();
 
+            // Load Timelines
+            await loadTimelines();
+
+            // Load PAPs
+            await loadPaps();
+
+           // Load KPIs
+           await loadKpis();
+
         } catch (err) {
 
             console.error(err);
@@ -176,6 +188,7 @@ useEffect(() => {
 
 
 
+
 const loadOperatingUnits = async () => {
   try {
     const res = await apiFetch("/api/master/operating-units");
@@ -183,12 +196,32 @@ const loadOperatingUnits = async () => {
 
     console.log("OPERATING UNITS API RESPONSE:", data);
 
+    if (!res.ok) {
+      console.error(
+        "Operating Units API error:",
+        data
+      );
+      setOperatingUnits([]);
+      return;
+    }
+
+    if (!Array.isArray(data)) {
+      console.error(
+        "Expected an array of Operating Units, received:",
+        data
+      );
+      setOperatingUnits([]);
+      return;
+    }
+
     setOperatingUnits(data);
 
   } catch (err) {
     console.error("Unable to load Operating Units", err);
+    setOperatingUnits([]);
   }
 };
+
 
 const toggleOperatingUnitStatus = async (unit) => {
     try {
@@ -314,18 +347,100 @@ const cancelOperatingUnit = () => {
 
 };
 
+
 const loadFocalships = async () => {
   try {
     const res = await apiFetch("/api/master/focalships");
     const data = await res.json();
 
-  
+    console.log("FOCALSHIPS API RESPONSE:", data);
+
+    if (!res.ok || !Array.isArray(data)) {
+      console.error(
+        "Invalid Focalships API response:",
+        data
+      );
+      setFocalships([]);
+      return;
+    }
+
     setFocalships(data);
 
   } catch (err) {
     console.error("Unable to load Focalships", err);
+    setFocalships([]);
   }
 };
+
+/*---------*/
+const loadTimelines = async () => {
+    try {
+        const res = await apiFetch("/api/master/timelines");
+        const data = await res.json();
+
+        console.log("TIMELINES API RESPONSE:", data);
+
+        if (!res.ok || !Array.isArray(data)) {
+            console.error("Invalid Timelines API response:", data);
+            setTimelines([]);
+            return;
+        }
+
+        setTimelines(data);
+
+    } catch (err) {
+        console.error("Unable to load Timelines:", err);
+        setTimelines([]);
+    }
+};
+
+
+const loadPaps = async () => {
+    try {
+        const res = await apiFetch("/api/master/paps");
+        const data = await res.json();
+
+        console.log("PAPS API RESPONSE:", data);
+
+        if (!res.ok || !Array.isArray(data)) {
+            console.error("Invalid PAPs API response:", data);
+            setPaps([]);
+            return;
+        }
+
+        setPaps(data);
+
+    } catch (err) {
+        console.error("Unable to load PAPs:", err);
+        setPaps([]);
+    }
+};
+
+
+
+const loadKpis = async () => {
+    try {
+        const res = await apiFetch("/api/master/kpis");
+        const data = await res.json();
+
+        console.log("KPIS API RESPONSE:", data);
+
+        if (!res.ok || !Array.isArray(data)) {
+            console.error("Invalid KPIs API response:", data);
+            setKpis([]);
+            return;
+        }
+
+        setKpis(data);
+
+    } catch (err) {
+        console.error("Unable to load KPIs:", err);
+        setKpis([]);
+    }
+};
+
+/*----------*/
+
 
   useEffect(() => localStorage.setItem("opcrData", JSON.stringify(opcrData)), [opcrData]);
  
@@ -455,14 +570,27 @@ useEffect(() => {
   /* ===================== HANDLERS ===================== */
 
 const handleChange = e => {
-  const value =
-    e.target.type === "number"
-      ? Number(e.target.value)
-      : e.target.value;
+  const { name, value, type } = e.target;
 
-  setFormData({
-    ...formData,
-    [e.target.name]: value
+  const updatedValue =
+    type === "number" ? Number(value) : value;
+
+  setFormData(prev => {
+    const updated = {
+      ...prev,
+      [name]: updatedValue
+    };
+
+    if (name === "pap") {
+      updated.kpi = "";
+    }
+
+    if (name === "focalPerson") {
+      updated.pap = "";
+      updated.kpi = "";
+    }
+
+    return updated;
   });
 };
 
@@ -1359,110 +1487,225 @@ setFilterTimeline(""); }}>
             </table>
           </div>
 
-          {/* KPI FORM */}
-          {(role === "system_admin" || role === "administrator") && (
-            <div style={box}>
-              <h3>{editId ? "Edit KPI" : "Add KPI"}</h3>
-              <form onSubmit={handleSubmit} style={form}>
-               
-{Object.keys(formData).map((k) => (
-  <div
-    key={k}
-    style={{
-      display: "flex",
-      flexDirection: "column",
-      gap: 4,
-      flex: "1 1 220px"
-    }}
-  >
-    <label
-      style={{
-        fontSize: 12,
-        fontWeight: 600,
-        color: "#555"
-      }}
-    >
-      {k.toUpperCase()}
-    </label>
-
     
-{k === "operatingUnit" ? (
-  role === "administrator" ? (
-    <input
-      name="operatingUnit"
-      value={formData.operatingUnit || operatingUnit}
-      readOnly
-      style={{
-        padding: "8px 10px",
-        borderRadius: 6,
-        border: "1px solid #ccc",
-        fontSize: 14,
-        backgroundColor: "#f5f5f5"
-      }}
-    />
-  ) : (
-    <select
-      name="operatingUnit"
-      value={formData.operatingUnit}
-      onChange={handleChange}
-      style={{
-        padding: "8px 10px",
-        borderRadius: 6,
-        border: "1px solid #ccc",
-        fontSize: 14
-      }}
-    >
-      <option value="">Select Operating Unit</option>
+{/* KPI FORM */}
+{(role === "system_admin" || role === "administrator") && (
+    <div style={box}>
+        <h3>{editId ? "Edit KPI" : "Add KPI"}</h3>
 
-      {operatingUnits
-        .filter(unit => unit.status === "ACTIVE")
-        .map(unit => (
-          <option
-            key={unit.id}
-            value={unit.name}
-          >
-            {unit.name}
-          </option>
-        ))}
-    </select>
-  )
-) : (
-  <input
-    name={k}
-    ref={k === "kpi" ? kpiInputRef : null}
-    value={formData[k]}
-    onChange={handleChange}
-    type={
-      ["year", "target", "accomplishment"].includes(k)
-        ? "number"
-        : "text"
-    }
-    style={{
-      padding: "8px 10px",
-      borderRadius: 6,
-      border: "1px solid #ccc",
-      fontSize: 14
-    }}
-  />
-)}
+        <form onSubmit={handleSubmit} style={form}>
+            {Object.keys(formData).map((k) => (
+                <div
+                    key={k}
+                    style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 4,
+                        flex: "1 1 220px"
+                    }}
+                >
+                    <label
+                        style={{
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: "#555"
+                        }}
+                    >
+                        {k.toUpperCase()}
+                    </label>
 
+                    {k === "kpi" ? (
+                        <select
+                            name="kpi"
+                            ref={kpiInputRef}
+                            value={formData.kpi || ""}
+                            onChange={handleChange}
+                            style={{
+                                padding: "8px 10px",
+                                borderRadius: 6,
+                                border: "1px solid #ccc",
+                                fontSize: 14
+                            }}
+                        >
+                            <option value="">Select KPI</option>
 
-  </div>
-))}
+                            {kpis
+                                .filter(kpi =>
+                                    kpi.status === "ACTIVE" &&
+                                    formData.pap &&
+                                    kpi.papName === formData.pap
+                                )
+                                .map(kpi => (
+                                    <option key={kpi.id} value={kpi.name}>
+                                        {kpi.name}
+                                    </option>
+                                ))}
+                        </select>
+
+                    ) : k === "pap" ? (
+                        <select
+                            name="pap"
+                            value={formData.pap || ""}
+                            onChange={handleChange}
+                            style={{
+                                padding: "8px 10px",
+                                borderRadius: 6,
+                                border: "1px solid #ccc",
+                                fontSize: 14
+                            }}
+                        >
+                            <option value="">Select PAP</option>
+
+                            {paps
+                                .filter(pap => {
+                                    if (pap.status !== "ACTIVE") return false;
+                                    if (!formData.focalPerson) return false;
+
+                                    return Array.isArray(pap.focalshipNames) &&
+                                        pap.focalshipNames.includes(formData.focalPerson);
+                                })
+                                .map(pap => (
+                                    <option key={pap.id} value={pap.name}>
+                                        {pap.name}
+                                    </option>
+                                ))}
+                        </select>
+
+                    ) : k === "focalPerson" ? (
+                        <select
+                            name="focalPerson"
+                            value={formData.focalPerson || ""}
+                            onChange={handleChange}
+                            style={{
+                                padding: "8px 10px",
+                                borderRadius: 6,
+                                border: "1px solid #ccc",
+                                fontSize: 14
+                            }}
+                        >
+                            <option value="">Select Focal Person</option>
+
+                            {focalships
+                                .filter(focalship => {
+                                    if (focalship.status !== "ACTIVE") return false;
+
+                                    if (!formData.operatingUnit) {
+                                        return role === "system_admin";
+                                    }
+
+                                    const selectedUnit = operatingUnits.find(
+                                        unit => unit.name === formData.operatingUnit
+                                    );
+
+                                    if (!selectedUnit) return false;
+
+                                    return Array.isArray(focalship.operatingUnitIds) &&
+                                        focalship.operatingUnitIds.some(
+                                            id => Number(id) === Number(selectedUnit.id)
+                                        );
+                                })
+                                .map(focalship => (
+                                    <option
+                                        key={focalship.id}
+                                        value={focalship.shortName}
+                                    >
+                                        {focalship.shortName}
+                                    </option>
+                                ))}
+                        </select>
+
+                    ) : k === "timeline" ? (
+                        <select
+                            name="timeline"
+                            value={formData.timeline || ""}
+                            onChange={handleChange}
+                            style={{
+                                padding: "8px 10px",
+                                borderRadius: 6,
+                                border: "1px solid #ccc",
+                                fontSize: 14
+                            }}
+                        >
+                            <option value="">Select Timeline</option>
+
+                            {timelines
+                                .filter(item => item.status === "ACTIVE")
+                                .map(item => (
+                                    <option key={item.id} value={item.name}>
+                                        {item.name}
+                                    </option>
+                                ))}
+                        </select>
+
+                    ) : k === "operatingUnit" ? (
+                        role === "administrator" ? (
+                            <input
+                                name="operatingUnit"
+                                value={formData.operatingUnit || operatingUnit}
+                                readOnly
+                                style={{
+                                    padding: "8px 10px",
+                                    borderRadius: 6,
+                                    border: "1px solid #ccc",
+                                    fontSize: 14,
+                                    backgroundColor: "#f5f5f5"
+                                }}
+                            />
+                        ) : (
+                            <select
+                                name="operatingUnit"
+                                value={formData.operatingUnit}
+                                onChange={handleChange}
+                                style={{
+                                    padding: "8px 10px",
+                                    borderRadius: 6,
+                                    border: "1px solid #ccc",
+                                    fontSize: 14
+                                }}
+                            >
+                                <option value="">Select Operating Unit</option>
+
+                                {operatingUnits
+                                    .filter(unit => unit.status === "ACTIVE")
+                                    .map(unit => (
+                                        <option key={unit.id} value={unit.name}>
+                                            {unit.name}
+                                        </option>
+                                    ))}
+                            </select>
+                        )
+
+                    ) : (
+                        <input
+                            name={k}
+                            value={formData[k]}
+                            onChange={handleChange}
+                            type={
+                                ["year", "target", "accomplishment"].includes(k)
+                                    ? "number"
+                                    : "text"
+                            }
+                            style={{
+                                padding: "8px 10px",
+                                borderRadius: 6,
+                                border: "1px solid #ccc",
+                                fontSize: 14
+                            }}
+                        />
+                    )}
+                </div>
+            ))}
 
                 <button style={btn}>Save</button>
-              </form>
-            </div>
-          )}
+        </form>
+    </div>
+)}
 
+      </> 
+    )}
 
-
-
-        </>
-      )}
-
-      {/* USERS */}
-      {activeTab === "users" &&
+{/* USERS */}
+{activeTab === "users" &&
  (role === "system_admin" || role === "administrator") && (
         <div style={box}>
           <h3>User Management</h3>

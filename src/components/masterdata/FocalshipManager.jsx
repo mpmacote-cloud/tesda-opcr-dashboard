@@ -151,65 +151,6 @@ const [editFocalship, setEditFocalship] = useState(null);
   }
 };
 
-// ==========================
-// TOGGLE FOCALSHIP STATUS
-// ==========================
-
-const toggleFocalshipStatus = async (focalship) => {
-  try {
-    const newStatus =
-      focalship.status === "ACTIVE"
-        ? "INACTIVE"
-        : "ACTIVE";
-
-    const action =
-      newStatus === "ACTIVE"
-        ? "activate"
-        : "deactivate";
-
-    if (
-      !window.confirm(
-        `Are you sure you want to ${action} this Focalship?`
-      )
-    ) {
-      return;
-    }
-
-    const res = await apiFetch(
-      `/api/master/focalships/${focalship.id}/status`,
-      {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          status: newStatus
-        })
-      }
-    );
-
-    const data = await res.json();
-
-    if (!data.success) {
-      alert(
-        data.message ||
-        "Unable to update Focalship status."
-      );
-
-      return;
-    }
-
-    await loadFocalships();
-
-  } catch (err) {
-    console.error(err);
-
-    alert(
-      "Unable to update Focalship status."
-    );
-  }
-};
-
   return (
     <div
       style={{
@@ -516,7 +457,7 @@ const toggleFocalshipStatus = async (focalship) => {
               <td style={{ padding: 10 }}>
                 {focalship.status}
               </td>
-              <td style={{ padding: 10 }}>
+<td style={{ padding: 10 }}>
   <div
     style={{
       display: "flex",
@@ -529,21 +470,6 @@ const toggleFocalshipStatus = async (focalship) => {
       onClick={() => setEditFocalship(focalship)}
     >
       Edit
-    </button>
-
-    <button
-      style={
-        focalship.status === "ACTIVE"
-          ? buttonStyles.deactivate
-          : buttonStyles.activate
-      }
-      onClick={() =>
-        toggleFocalshipStatus(focalship)
-      }
-    >
-      {focalship.status === "ACTIVE"
-        ? "Deactivate"
-        : "Activate"}
     </button>
   </div>
 </td>

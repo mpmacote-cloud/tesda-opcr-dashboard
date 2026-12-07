@@ -221,6 +221,228 @@ router.get("/kpis", async (req, res) => {
 });
 
 // ======================================================
+// GET ALL Timelines
+// ======================================================
+router.get("/timelines", async (req, res) => {
+    try {
+        const [rows] = await db.query(`
+            SELECT
+                id,
+                name,
+                description,
+                status,
+                created_at
+            FROM timelines
+            ORDER BY name
+        `);
+
+        res.json(rows);
+
+    } catch (err) {
+        console.error(err);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to load Timelines."
+        });
+    }
+});
+
+router.post("/timelines", async (req, res) => {
+    try {
+        const {
+            name,
+            description,
+            status = "ACTIVE"
+        } = req.body;
+
+        if (!name || !name.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Timeline name is required."
+            });
+        }
+
+        if (!["ACTIVE", "INACTIVE"].includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid Timeline status."
+            });
+        }
+
+        const [existing] = await db.query(
+            `
+            SELECT id
+            FROM timelines
+            WHERE LOWER(name) = LOWER(?)
+            `,
+            [name.trim()]
+        );
+
+        if (existing.length > 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Timeline already exists."
+            });
+        }
+
+        const [result] = await db.query(
+            `
+            INSERT INTO timelines (
+                name,
+                description,
+                status
+            )
+            VALUES (?, ?, ?)
+            `,
+            [
+                name.trim(),
+                description ? description.trim() : null,
+                status
+            ]
+        );
+
+        res.status(201).json({
+            success: true,
+            message: "Timeline added successfully.",
+            id: result.insertId
+        });
+
+    } catch (err) {
+        console.error(err);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to add Timeline."
+        });
+    }
+});
+
+router.put("/timelines/:id", async (req, res) => {
+    try {
+        const { id } = req.params;
+        const {
+            name,
+            description,
+            status
+        } = req.body;
+
+        if (!name || !name.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Timeline name is required."
+            });
+        }
+
+        if (!["ACTIVE", "INACTIVE"].includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid Timeline status."
+            });
+        }
+
+        const [existing] = await db.query(
+            `
+            SELECT id
+            FROM timelines
+            WHERE LOWER(name) = LOWER(?)
+            AND id <> ?
+            `,
+            [name.trim(), id]
+        );
+
+        if (existing.length > 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Timeline already exists."
+            });
+        }
+
+        const [result] = await db.query(
+            `
+            UPDATE timelines
+            SET
+                name = ?,
+                description = ?,
+                status = ?
+            WHERE id = ?
+            `,
+            [
+                name.trim(),
+                description ? description.trim() : null,
+                status,
+                id
+            ]
+        );
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Timeline not found."
+            });
+        }
+
+        res.json({
+            success: true,
+            message: "Timeline updated successfully."
+        });
+
+    } catch (err) {
+        console.error(err);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to update Timeline."
+        });
+    }
+});
+
+
+router.patch("/timelines/:id/status", async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { status } = req.body;
+
+        if (!["ACTIVE", "INACTIVE"].includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid Timeline status."
+            });
+        }
+
+        const [result] = await db.query(
+            `
+            UPDATE timelines
+            SET status = ?
+            WHERE id = ?
+            `,
+            [status, id]
+        );
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Timeline not found."
+            });
+        }
+
+        res.json({
+            success: true,
+            message: "Timeline status updated successfully."
+        });
+
+    } catch (err) {
+        console.error(err);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to update Timeline status."
+        });
+    }
+});
+
+
+// ======================================================
 // ADD KPI
 // ======================================================
 

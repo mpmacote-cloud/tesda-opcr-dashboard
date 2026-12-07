@@ -158,64 +158,7 @@ function PAPManager() {
     }
   };
 
-  // ==========================
-  // TOGGLE PAP STATUS
-  // ==========================
 
-  const togglePAPStatus = async (pap) => {
-    try {
-      const newStatus =
-        pap.status === "ACTIVE"
-          ? "INACTIVE"
-          : "ACTIVE";
-
-      const action =
-        newStatus === "ACTIVE"
-          ? "activate"
-          : "deactivate";
-
-      if (
-        !window.confirm(
-          `Are you sure you want to ${action} this PAP?`
-        )
-      ) {
-        return;
-      }
-
-      const res = await apiFetch(
-        `/api/master/paps/${pap.id}/status`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            status: newStatus
-          })
-        }
-      );
-
-      const data = await res.json();
-
-      if (!data.success) {
-        alert(
-          data.message ||
-          "Unable to update PAP status."
-        );
-
-        return;
-      }
-
-      await loadPAPs();
-
-    } catch (err) {
-      console.error(err);
-
-      alert(
-        "Unable to update PAP status."
-      );
-    }
-  };
 
   // ==========================
   // CANCEL EDIT
@@ -575,47 +518,28 @@ function PAPManager() {
                 {pap.status}
               </td>
 
-              <td
-                style={{
-                  padding: 10
-                }}
-              >
-
-                <div
-                  style={{
-                    display: "flex",
-                    gap: 8,
-                    alignItems: "center"
-                  }}
-                >
-
-                  <button
-                    style={buttonStyles.edit}
-                    onClick={() =>
-                      setEditPAP(pap)
-                    }
-                  >
-                    Edit
-                  </button>
-
-                  <button
-                    style={
-                      pap.status === "ACTIVE"
-                        ? buttonStyles.deactivate
-                        : buttonStyles.activate
-                    }
-                    onClick={() =>
-                      togglePAPStatus(pap)
-                    }
-                  >
-                    {pap.status === "ACTIVE"
-                      ? "Deactivate"
-                      : "Activate"}
-                  </button>
-
-                </div>
-
-              </td>
+             <td
+    style={{
+        padding: 10
+    }}
+>
+    <div
+        style={{
+            display: "flex",
+            gap: 8,
+            alignItems: "center"
+        }}
+    >
+        <button
+            style={buttonStyles.edit}
+            onClick={() =>
+                setEditPAP(pap)
+            }
+        >
+            Edit
+        </button>
+    </div>
+</td>
 
             </tr>
 

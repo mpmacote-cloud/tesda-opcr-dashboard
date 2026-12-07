@@ -102,67 +102,6 @@ const saveOperatingUnit = async () => {
 
 };
 
-
-const toggleOperatingUnitStatus = async (unit) => {
-
-    try {
-
-        const newStatus =
-            unit.status === "ACTIVE"
-                ? "INACTIVE"
-                : "ACTIVE";
-
-        const action =
-            newStatus === "ACTIVE"
-                ? "activate"
-                : "deactivate";
-
-        if (
-            !window.confirm(
-                `Are you sure you want to ${action} this Operating Unit?`
-            )
-        ) {
-            return;
-        }
-
-        const res = await apiFetch(
-            `/api/master/operating-units/${unit.id}/status`,
-            {
-                method: "PATCH",
-
-                headers: {
-                    "Content-Type": "application/json"
-                },
-
-                body: JSON.stringify({
-                    status: newStatus
-                })
-            }
-        );
-
-        const data = await res.json();
-
-        if (!data.success) {
-
-            alert(
-                data.message ||
-                "Unable to update Operating Unit status."
-            );
-
-            return;
-        }
-
-        await loadOperatingUnits();
-
-    } catch (err) {
-
-        console.error(err);
-
-        alert("Unable to update Operating Unit status.");
-
-    }
-
-};
 useEffect(() => {
 
     loadOperatingUnits();
