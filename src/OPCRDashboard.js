@@ -1000,7 +1000,7 @@ return (
       lineHeight: 1.2
     }}
   >
-    TESDA Bukidnon Performance Management Information System (TBPMIS)
+    TESDA Region 10 Performance Management Information System (TBPMIS)
   </h1>
 
   <div

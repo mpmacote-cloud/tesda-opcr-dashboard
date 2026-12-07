@@ -19,7 +19,7 @@ function Navbar({
   />
 
   <div className="nav-title">
-    <h3>TESDA Bukidnon</h3>
+    <h3>TESDA Region 10</h3>
     <span className="nav-subtitle">
       Performance Management Information System
     </span>
